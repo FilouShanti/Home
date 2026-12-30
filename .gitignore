@@ -1,0 +1,17 @@
+/build/
+/out/
+.gradle/
+.idea/
+local.properties
+*.apk
+*.idsig
+*.jks
+*.keystore
+*.p12
+.env*
+*.pem
+*.key
+quality/*.png
+node_modules/
+/downloads/Home.apk
+/assets/words.bin

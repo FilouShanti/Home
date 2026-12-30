@@ -1,0 +1,75 @@
+name: Home Android
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+concurrency:
+  group: home-android-publication
+  cancel-in-progress: true
+permissions:
+  contents: write
+jobs:
+  publish:
+    if: github.repository == 'FilouShanti/Home' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 18
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.11.1'
+          cache-disabled: true
+      - name: Vérifier les sources et les outils
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/window"
+          javac -encoding UTF-8 -d "$RUNNER_TEMP/window" src/Window.java quality/WindowTest.java
+          java -ea -cp "$RUNNER_TEMP/window" app.home.pocket.six.WindowTest
+          bash quality/prepare.sh
+          node quality/check-memory.cjs
+          for script in assets/*.js quality/*.cjs; do node --check "$script"; done
+          if [[ ! -f "$ANDROID_HOME/platforms/android-35/android.jar" || ! -x "$ANDROID_HOME/build-tools/35.0.0/apksigner" ]]; then
+            "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-35" "build-tools;35.0.0"
+          fi
+      - name: Préparer la version signée
+        shell: bash
+        env:
+          HOME_KEYSTORE_B64: ${{ secrets.HOME_KEYSTORE_B64 }}
+          HOME_SIGNING_PASSWORD: ${{ secrets.HOME_SIGNING_PASSWORD }}
+        run: |
+          set -euo pipefail
+          umask 077
+          if [[ -z "$HOME_KEYSTORE_B64" && -z "$HOME_SIGNING_PASSWORD" ]]; then
+            (cd downloads && sha256sum -c Home.apk.sha256)
+            cp downloads/Home.apk Home.apk
+            exit 0
+          fi
+          : "${HOME_KEYSTORE_B64:?Secret de signature absent}"
+          : "${HOME_SIGNING_PASSWORD:?Mot de passe absent}"
+          export HOME_SIGNING_PATH="$RUNNER_TEMP/home-test.p12"
+          trap 'rm -f -- "$HOME_SIGNING_PATH"' EXIT
+          printf '%s' "$HOME_KEYSTORE_B64" | base64 --decode > "$HOME_SIGNING_PATH"
+          unset HOME_KEYSTORE_B64
+          gradle --no-daemon assembleRelease
+          apks=(build/outputs/apk/release/*.apk)
+          test "${#apks[@]}" -eq 1
+          cp "${apks[0]}" Home.apk
+          echo "EXPECTED_CODE=$((60200 + GITHUB_RUN_NUMBER))" >> "$GITHUB_ENV"
+      - name: Vérifier le paquet Android, la signature et la version
+        shell: bash
+        run: |
+          set -euo pipefail
+          code="$(bash quality/verify-apk.sh Home.apk)"
+          echo "HOME_VERSION_CODE=$code" >> "$GITHUB_ENV"
+      - name: Publier puis tester le lien sans authentification
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: bash quality/publish.sh "$HOME_VERSION_CODE"
