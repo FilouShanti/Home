@@ -1,0 +1,37 @@
+name: Ondine 3 Android
+on:
+  push:
+    branches: [ondine-v3-build]
+  create:
+permissions:
+  contents: write
+concurrency:
+  group: ondine-v3-apk
+  cancel-in-progress: false
+jobs:
+  publish:
+    if: github.repository == 'FilouShanti/Home' && github.ref == 'refs/heads/ondine-v3-build'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
+      - name: Vérifier et publier le seul APK signé
+        shell: bash
+        run: |
+          set -euo pipefail
+          base=a79b190f0aca0e265ba16571ae0891c2003e08c5
+          test "$(git rev-parse HEAD^)" = "$base"
+          cat ondine/Ondine_V3.part00 ondine/Ondine_V3.part01 > Ondine_V3.apk
+          echo "f8daf45d4dc3a8db616a8cb8f3a11c1b03b1162bad65b599446cf6fa96194918  Ondine_V3.apk" | sha256sum --check
+          test "$(git hash-object Ondine_V3.apk)" = c337804ec082de8f6a343ad9fe5794fa8e3c3037
+          if git ls-remote --exit-code origin refs/heads/ondine-v3 >/dev/null; then exit 0; fi
+          git read-tree "$base"
+          git add -f -- Ondine_V3.apk
+          tree=$(git write-tree)
+          test "$(git diff --name-only "$base" "$tree")" = 'Ondine_V3.apk'
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          published=$(git commit-tree "$tree" -p "$base" -m 'Ondine 3.0 pour Android · APK signé')
+          git push origin "$published:refs/heads/ondine-v3"
