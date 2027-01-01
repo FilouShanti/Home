@@ -1,0 +1,37 @@
+name: Ondine 5 Android
+on:
+  push:
+    branches: [ondine-v5-build]
+  create:
+permissions:
+  contents: write
+concurrency:
+  group: ondine-v5-apk
+  cancel-in-progress: false
+jobs:
+  publish:
+    if: github.repository == 'FilouShanti/Home' && github.ref == 'refs/heads/ondine-v5-build'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
+      - name: Vérifier et publier le seul APK signé
+        shell: bash
+        run: |
+          set -euo pipefail
+          base=a79b190f0aca0e265ba16571ae0891c2003e08c5
+          test "$(git rev-parse HEAD^)" = "$base"
+          cat ondine/Ondine_V5.part00 ondine/Ondine_V5.part01 ondine/Ondine_V5.part02 ondine/Ondine_V5.part03 ondine/Ondine_V5.part04 ondine/Ondine_V5.part05 ondine/Ondine_V5.part06 ondine/Ondine_V5.part07 > Ondine_V5.apk
+          echo "ad218f0a7054a9bc6496b630bdefc67d3db0c8afe05d0307cd9eb279bfa15e18  Ondine_V5.apk" | sha256sum --check
+          test "$(git hash-object Ondine_V5.apk)" = e7c1604b68dbfef79a8739f56ff4fcc4d489ff27
+          if git ls-remote --exit-code origin refs/heads/ondine-v5 >/dev/null; then exit 0; fi
+          git read-tree "$base"
+          git add -f -- Ondine_V5.apk
+          tree=$(git write-tree)
+          test "$(git diff --name-only "$base" "$tree")" = 'Ondine_V5.apk'
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          published=$(git commit-tree "$tree" -p "$base" -m 'Ondine 5.0 pour Android · APK signé')
+          git push origin "$published:refs/heads/ondine-v5"
