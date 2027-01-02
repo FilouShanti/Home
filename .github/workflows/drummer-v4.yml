@@ -1,0 +1,74 @@
+name: Public Android downloads
+on:
+  push:
+    branches: [drummer-v4-build]
+  create:
+permissions:
+  contents: read
+concurrency:
+  group: android-drums-4
+  cancel-in-progress: false
+jobs:
+  publish:
+    if: github.repository == 'FilouShanti/Home' && github.ref == 'refs/heads/drummer-v4-build'
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
+      - name: Assemble and verify the signed APK
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD^)" = '9d9c5bc77ee0c7d4c77850388211988d1f92934d'
+          cat parts/Drums.part00 parts/Drums.part01 parts/Drums.part02 parts/Drums.part03 parts/Drums.part04 parts/Drums.part05 parts/Drums.part06 parts/Drums.part07 parts/Drums.part08 parts/Drums.part09 > MyPocketDrummer.apk
+          echo 'c478d23266669395f960fcda466c6c3eaf7e4eaf26e3ac0fe2c98c48c90914bd  MyPocketDrummer.apk' | sha256sum --check
+          test "$(git hash-object MyPocketDrummer.apk)" = 'd5b214e7160ab003ccf95dbdd1ba47b21fa190df'
+          signer=$(find "$ANDROID_HOME/build-tools" -type f -name apksigner | sort -V | tail -1)
+          for apk in FirstTake.apk MyPocketDrummer.apk Ondine.apk; do
+            "$signer" verify --print-certs "$apk"
+          done
+      - name: Publish only the APK and the updated download list
+        shell: bash
+        run: |
+          set -euo pipefail
+          base=9d9c5bc77ee0c7d4c77850388211988d1f92934d
+          remote=$(git ls-remote --exit-code origin refs/heads/android | cut -f1)
+          if [ "$remote" != "$base" ]; then echo "Android branch already updated. Leaving it unchanged."; exit 0; fi
+          git read-tree "$base"
+          cp parts/downloads.md README.md
+          git add -f -- MyPocketDrummer.apk README.md
+          tree=$(git write-tree)
+          test "$(git diff --name-only "$base" "$tree")" = "$(printf 'MyPocketDrummer.apk\nREADME.md')"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          published=$(git commit-tree "$tree" -p "$base" -m 'Android downloads · My Pocket Drummer 4.0')
+          git push origin "$published:refs/heads/android"
+  verify:
+    needs: publish
+    runs-on: ubuntu-latest
+    timeout-minutes: 6
+    permissions: {}
+    steps:
+      - name: Check public links without cookies or authentication
+        shell: bash
+        run: |
+          set -euo pipefail
+          base='https://raw.githubusercontent.com/FilouShanti/Home/android'
+          for apk in FirstTake.apk Ondine.apk MyPocketDrummer.apk; do
+            curl -fsSL --retry 5 --retry-all-errors --retry-delay 4 --max-time 100 "$base/$apk" -o "$apk"
+          done
+          sha256sum -c <<'CHECKSUM'
+          b1f54128058162c71fd71e09480fbbb36d35e64bf6c0ccb57696da5b3ca378cc  FirstTake.apk
+          ad218f0a7054a9bc6496b630bdefc67d3db0c8afe05d0307cd9eb279bfa15e18  Ondine.apk
+          c478d23266669395f960fcda466c6c3eaf7e4eaf26e3ac0fe2c98c48c90914bd  MyPocketDrummer.apk
+          CHECKSUM
+          for url in 'https://github.com/FilouShanti/Home/releases/latest/download/Home.apk' 'https://github.com/FilouShanti/Prompteur-/releases/latest/download/SingPrompter.apk'; do
+            curl -fsSL --retry 3 --max-time 100 "$url" -o release.apk
+            unzip -tq release.apk
+            unzip -Z1 release.apk 'AndroidManifest.xml' | grep -Fx AndroidManifest.xml
+            echo "$url passed"
+          done
