@@ -7,6 +7,9 @@ Choisis une application pour télécharger son fichier d’installation. Les lie
 **[First Take · 3.0](https://raw.githubusercontent.com/FilouShanti/Home/android/FirstTake.apk)**  
 Enregistre une idée au micro ou superpose jusqu’à six pistes. Le métronome, les boucles et le calage du premier temps aident à jouer ensemble.
 
+**[My Pocket Drummer · 4.0](https://raw.githubusercontent.com/FilouShanti/Home/android/MyPocketDrummer.apk)**  
+Tape le tempo et prépare un accompagnement à partir de batteries acoustiques enregistrées.
+
 **[Ondine · 5.0](https://raw.githubusercontent.com/FilouShanti/Home/android/Ondine.apk)**  
 Chante, siffle ou joue une mélodie pour la retranscrire et explorer des accords.
 
